@@ -1,0 +1,15 @@
+﻿Rscript : 
+At line:1 char:302
++ ...  catch {} } }; Rscript sim5_peer.R run 2 *> sim5_out_lam2\run_log.txt
++                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Attaching package: 'data.table'
+
+The following object is masked from 'package:base':
+
+    %notin%
+
+start: 2026-11-28 13:24:50 
+all tasks done: 16.26461 mins 

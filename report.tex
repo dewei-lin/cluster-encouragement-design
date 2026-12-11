@@ -1,0 +1,359 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage[font=small]{caption}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit}
+\usepackage[round,authoryear]{natbib}
+\PassOptionsToPackage{hyphens}{url}
+\usepackage[hidelinks]{hyperref}
+% allow long URLs in the bibliography to break after any letter
+\makeatletter
+\g@addto@macro{\UrlBreaks}{\do\a\do\b\do\c\do\d\do\e\do\f\do\g\do\h\do\i\do\j\do\k\do\l\do\m\do\n\do\o\do\p\do\q\do\r\do\s\do\t\do\u\do\v\do\w\do\x\do\y\do\z}
+\let\tabinput\@@input % primitive input, so that table bodies may start with \multicolumn
+\makeatother
+\setlength{\emergencystretch}{2em}
+\setlength{\parskip}{0.5\baselineskip plus 2pt minus 1pt} % space between paragraphs
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.85}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\pr}{\mathrm{pr}}
+\newcommand{\cC}{\mathcal{C}}
+\newcommand{\cN}{\mathcal{N}}
+\newcommand{\cI}{\mathcal{I}}
+\newcommand{\one}{\mathbf{1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\title{A Cluster-Based Encouragement Design for Network A/B Testing\\ with Noncompliance}
+\author{Dewei Lin} % add author name(s)
+\date{December 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\begin{abstract}
+\noindent\textbf{Objective.} In A/B tests of social features, the platform offers a feature but cannot impose the feature, and a user's uptake changes the outcomes of the user's friends and draws the friends to adopt. The experiment then faces noncompliance, network interference and peer influence in uptake at the same time. The project designs a cluster-based encouragement design that estimates the change in total outcome per adopter gained under a global rollout, and compares the design with designs that randomize the encouragement over users.
+
+\medskip
+\noindent\textbf{Methods.} The design randomizes an encouragement over clusters of the network, shows a placebo prompt in the control clusters, and computes the Wald estimator over the informative users of \citet{liu2024clar}, whose neighbors all share their encouragement, or over two-hop informative users. A simulation built on the network and outcome model of \citet{liu2024clar} compares the design, on the true clusters and on Louvain communities, with an encouragement randomized over users and analyzed by the Wald estimator or by the overall-effect estimator of \citet{hoshino2024}.
+
+\medskip
+\noindent\textbf{Results.} For the estimand $\tau = 2$, the Wald estimator under randomization of users misses the spillover, with median bias of about $-0.9$ and coverage of 0\% to 27\%. The local average overall effect (LAOE) estimator of \citet{hoshino2024} targets a marginal quantity that exceeds $\tau$ by 0.8 to 1.1 under peer influence, and the standard deviation of the LAOE estimator is about twice that of the proposed analysis. Under randomization of clusters, the informative-user Wald estimator has median bias within 0.03 of $\tau$ on the true clusters and within 0.04 on detected communities, with coverage of 94\% to 95\%, and rejects $\tau = 0$ in 62\% to 95\% of the replications. Two-hop informative users bring no detectable reduction in bias and raise the root mean squared error on the true clusters by up to 2.4 times.
+
+\medskip
+\noindent\textbf{Conclusion.} An encouragement randomized over clusters with a placebo, analyzed over informative users by the Wald estimator, recovers the rollout effect under noncompliance, network interference and peer influence in uptake, provided the informative users are representative of all users. As in any cluster-randomized design, precision is governed by the number of clusters and by the share of adopters gained, so the number of clusters should be planned before the test.
+\end{abstract}
+
+\newpage
+\setcounter{page}{2}
+
+%==========================================================================
+\section{Introduction}\label{sec:intro}
+
+A standard online A/B test turns a feature on for the treatment arm and off for the control arm. For many features the platform controls only the offer, and each user decides whether to use the feature. Spotify makes such features available to every user and randomizes a banner that promotes the feature \citep{elbers2023spotify}, and Airbnb prompts encouraged co-host networks while hosts in the control arm may opt in on their own \citep{kala2026airbnb}. Some encouraged users never adopt and some users who are not encouraged adopt anyway, so the experiment has two-sided noncompliance. The comparison of adopters with non-adopters then compares groups that selected themselves; in 15 advertising experiments at Facebook, comparisons of exposed with unexposed users often failed to reproduce the estimates of the randomized experiments \citep{gordon2019}.
+
+Noncompliance has a well-studied answer when units do not interact. The encouragement design randomizes a prompt $Z$, records uptake $D$ and the outcome $Y$, and uses $Z$ as an instrument for $D$. Under randomization, exclusion, monotonicity and a nonzero effect of the prompt on uptake, the ratio of the effect of $Z$ on $Y$ to the effect of $Z$ on $D$ identifies the average effect of uptake among compliers \citep{angrist1996}. Encouragement designs with interference have been studied for two-stage randomization \citep{imai2021} and for encouragement of peers \citep{kang2016peer,eckles2016}.
+
+Network interference has a well-studied answer when every unit complies. In network A/B testing the outcome of a unit can depend on the treatments of connected units, and the stable unit treatment value assumption fails \citep{liu2024clar}. Graph cluster randomization assigns the treatment to clusters of the graph, so that most units share the assignment of their neighbors \citep{ugander2013,karrer2021}. \citet{liu2024clar} combine graph cluster randomization with the neighborhood treatment response assumption and restrict estimation to informative units, the units whose observed outcome equals their outcome under a global treatment. These network designs assume that the treatment assigned is the treatment received.
+
+In social products, uptake itself spreads: in a randomized trial on Facebook, viral product features produced peer influence and social contagion in adoption \citep{aral2011viral}. When a prompt shown to one user raises the uptake of the user's friends, a rollout to every user gains adopters both through the prompt and through friends, and the uptake contrast of an experiment that randomizes users counts only the first channel. We study a cluster-based encouragement design for network A/B testing with noncompliance that addresses noncompliance, network interference and peer influence in uptake at the same time. We take the instrumental variable analysis from the noncompliance literature and the clusters and informative users from \citet{liu2024clar}, extend the informative users to two hops to cover peer influence, and propose a pipeline from design to estimation (Figure~\ref{fig:pipeline}). The closest methodological work, \citet{hoshino2024}, estimates local average direct and indirect effects under network interference of unknown form, with the encouragement assigned independently across users. The closest applied work, \citet{kala2026airbnb}, randomizes an encouragement over co-host networks split by the Louvain algorithm and analyzes all hosts by two-stage least squares with the network assignment as the instrument. Our simulation compares the proposed design with both: the overall-effect estimator of \citet{hoshino2024}, with the Wald estimator as a second analysis of the same randomization of users, and the Wald estimator over all users under randomization of clusters, the analysis of \citet{kala2026airbnb} without covariates.
+
+The simulation answers three research questions: (Q1) how far an encouragement randomized over users misses the estimand when uptake spreads between friends, under the Wald estimator and under the estimator of \citet{hoshino2024}; (Q2) whether an encouragement randomized over clusters and analyzed over informative users recovers the estimand, and whether peer influence calls for two-hop informative users; and (Q3) whether the design works on detected clusters.
+
+\begin{figure}[b]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, align=left, text width=4.25cm, minimum height=2.2cm, inner sep=5pt, font=\small},
+  arr/.style={-{Stealth[length=2.5mm]}, thick}]
+\node[box] (d) {\textbf{1. Design}\\[2pt] Fix the clusters; randomize the encouragement over clusters; show a placebo prompt in control clusters.};
+\node[box, right=0.55cm of d] (c) {\textbf{2. Collect data}\\[2pt] Log the encouragement $Z$, uptake $D$ in both arms, outcome $Y$, the graph and pre-assignment covariates.};
+\node[box, right=0.55cm of c] (a) {\textbf{3. Analyze}\\[2pt] Keep the informative users; Wald estimator with $Z$ as the instrument; errors clustered on the clusters.};
+\draw[arr] (d) -- (c);
+\draw[arr] (c) -- (a);
+\end{tikzpicture}
+\caption{The proposed pipeline from design to estimation.}
+\label{fig:pipeline}
+\end{figure}
+
+%==========================================================================
+\section{Background and data set}\label{sec:data}
+
+\subsection{Network, clusters and informative users}\label{sec:network}
+
+We describe the network in the framework of \citet[Section~2]{liu2024clar}. Users $i = 1, \ldots, n$ are connected by an undirected graph $G = (V, E)$ with symmetric adjacency matrix $A$; $\cN_i = \{k : A_{ik} = 1, k \ne i\}$ is the set of neighbors of user $i$ and $|\cN_i|$ the degree. The users are partitioned into $m$ disjoint clusters $\cC_1, \ldots, \cC_m$ of sizes $n_1, \ldots, n_m$, and $c(i)$ denotes the cluster of user $i$. A cluster can come from recorded information, such as the tenant of an enterprise product \citep{jiang2020tenant}, or from community detection on $A$, such as the Louvain algorithm \citep{blondel2008}. As in \citet{liu2024clar}, the clusters are fixed before the experiment is designed.
+
+Each user receives an encouragement $Z_i \in \{0, 1\}$: $Z_i = 1$ shows a prompt that promotes the feature, and $Z_i = 0$ shows a placebo prompt. User $i$ has potential uptake $D_i(z)$ under an encouragement vector $z$ and potential outcome $Y_i(d)$ under an uptake vector $d$. The decision behind the experiment is whether to encourage every user, so the experiment compares $z = \one$ with $z = \mathbf{0}$, as \citet{liu2024clar} compare all units treated with all units in control.
+
+Without a restriction on interference, the outcome of a user can depend on the uptake of every other user. The neighborhood treatment response assumption (NTRA) of \citet[Assumption~2.2]{liu2024clar}, applied to uptake, limits the dependence to neighbors: $Y_i(d) = Y_i(d_i, d_{\cN_i})$. If the uptake of each user depended only on the user's own encouragement, user $i$ would be \emph{informative} under an encouragement vector when the user and every neighbor share the same encouragement, and the observed outcome of an informative user would equal the user's global potential outcome, $Y_i\{D(\one)\}$ or $Y_i\{D(\mathbf{0})\}$, the counterpart in the encouragement design of Definition~2.1 of \citet{liu2024clar}. Under peer influence in uptake (A1 in Section~\ref{sec:iv}), the uptake of a neighbor also depends on the encouragement of the neighbor's own neighbors. The observed outcome then equals the global potential outcome when every user within two edges of user $i$ shares the encouragement of user $i$, and we call such a user \emph{two-hop informative}.
+
+Clusters matter because they decide which users are informative. Following \citet[Section~3.2]{liu2024clar}, call user $i$ an \emph{inner} user if every neighbor belongs to the user's own cluster, and an \emph{outer} user otherwise. Under randomization of clusters, an inner user is informative with probability one, and an outer user is informative only when every neighboring cluster receives the encouragement of the user's own cluster. Figure~\ref{fig:toy} gives an example.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  u/.style={circle, draw, inner sep=0pt, minimum size=5mm, font=\scriptsize},
+  s/.style={rectangle, draw, inner sep=0pt, minimum size=4.6mm, font=\scriptsize},
+  enc/.style={fill=gray!35},
+  cut/.style={very thick}]
+\node[u, enc] (n1) at (0, 0) {1};
+\node[u, enc] (n2) at (0.9, 0.6) {2};
+\node[u, enc] (n3) at (0.9, -0.6) {3};
+\node[u, enc] (n4) at (1.8, 0) {4};
+\node[u, enc] (n5) at (3.2, 0) {5};
+\node[s, enc] (n6) at (4.1, 0.6) {6};
+\node[u, enc] (n7) at (4.1, -0.6) {7};
+\node[s] (n8) at (5.6, 0.6) {8};
+\node[u] (n9) at (5.6, -0.6) {9};
+\node[u] (n10) at (6.5, 0) {10};
+\draw (n1) -- (n2); \draw (n1) -- (n3); \draw (n2) -- (n3); \draw (n2) -- (n4); \draw (n3) -- (n4);
+\draw (n5) -- (n6); \draw (n5) -- (n7); \draw (n6) -- (n7);
+\draw (n8) -- (n9); \draw (n8) -- (n10); \draw (n9) -- (n10);
+\draw[cut] (n4) -- (n5);
+\draw[cut] (n6) -- (n8);
+\node[draw, dashed, rounded corners=6pt, inner sep=5pt, fit=(n1)(n2)(n3)(n4), label=above:{\small $\cC_1$, $Z = 1$}] {};
+\node[draw, dashed, rounded corners=6pt, inner sep=5pt, fit=(n5)(n6)(n7), label=above:{\small $\cC_2$, $Z = 1$}] {};
+\node[draw, dashed, rounded corners=6pt, inner sep=5pt, fit=(n8)(n9)(n10), label=above:{\small $\cC_3$, $Z = 0$}] {};
+\end{tikzpicture}
+\caption{Informative users in a network with three clusters, in the spirit of \citet[Section~3.2]{liu2024clar}. Clusters $\cC_1$ and $\cC_2$ are encouraged (gray) and $\cC_3$ receives the placebo (white); thick lines are cut edges. Inner users 1, 2, 3, 7, 9 and 10 are informative under every assignment of clusters. Outer users 4 and 5 share the encouragement of all their neighbors and are informative under the assignment shown. Users 6 and 8 (squares) have a neighbor with the other encouragement and are not informative. Only users 1 to 4 are two-hop informative: users 5 and 7 have user 8 within two edges, and users 9 and 10 have user 6.}
+\label{fig:toy}
+\end{figure}
+
+\subsection{Data generating process}\label{sec:dgp}
+
+The data are simulated. The network and the outcome model follow the numerical study of \citet[Section~5, equation~(6)]{liu2024clar} with uptake in place of treatment, and the encouragement with opt-in in the control arm follows the launches at Spotify and Airbnb described in Section~\ref{sec:intro}. Table~\ref{tab:vars} lists the variables.
+
+\paragraph{Network.} Cluster sizes follow the discrete power law of \citet{liu2024clar}, $\pr(n_j = k) \propto k^{-4}$ for $12 \le k \le 1{,}000$, with mean 17.3. Inside cluster $j$, each pair of users is linked with probability $d_j/(n_j - 1)$, where $d_j \sim \mathrm{Uniform}(3, 9)$. Following \citet{liu2024clar}, $rn$ candidate pairs of users are drawn uniformly and kept as cut edges when the two users belong to different clusters; $r = 0.2$ and $0.53$ put about 6\% and 15\% of the edges across clusters.
+
+\paragraph{Covariates and first-round uptake.} Each user has five covariates $X_{i1}, \ldots, X_{i5}$ with variance 1 and intraclass correlation 0.3, a cluster-level unmeasured confounder $\nu_{c(i)} \sim N(0,1)$ and a user-level unmeasured confounder $U_i \sim N(0,1)$. The compliance type comes from the index $s_i = -0.3X_{i1} + 0.6X_{i2} + 0.4X_{i3} + 0.7\nu_{c(i)} + 0.7U_i + \eta_i$, $\eta_i \sim N(0,1)$: the 20\% of users with the highest index are always-takers, the next share $c^\ast \in \{0.15, 0.35, 0.60\}$ are compliers, and the rest are never-takers. The first-round uptake is $D_i^{0} = \one\{\text{always-taker}\} + Z_i\,\one\{\text{complier}\}$.
+
+\paragraph{Peer influence in uptake.} After the first round, each user sees the share of neighbors who adopted, $a_i = |\cN_i|^{-1}\sum_{k \in \cN_i} D_k^{0}$, with $a_i = 0$ for a user without neighbors, and the final uptake is
+\[
+D_i = \one\bigl\{s_i + \lambda\,\sigma_s\,a_i > t(Z_i)\bigr\},
+\]
+where $t(1)$ is the index threshold above which users comply, $t(0)$ the threshold above which users are always-takers, $\sigma_s$ the standard deviation of $s_i$, and $\lambda = 2$. A user whose neighbors all adopt in the first round moves up by two standard deviations of the index, so friends can bring in a user whom the prompt alone would not move and a user who saw only the placebo. Under a global rollout, the encouragement of friends accounts for about 40\%, 35\% and 20\% of the adopters gained for $c^\ast = 0.15$, 0.35 and 0.60.
+
+\paragraph{Outcome.} For an uptake vector $d$,
+\begin{equation}\label{eq:outcome}
+\begin{split}
+Y_i(d) = {} & \mu_0 + \alpha_0 \one\{|\cN_i| > 0\} + \delta d_i + \alpha \frac{1}{|\cN_i|}\sum_{k \in \cN_i} d_k \\
+& + X_{c(i),CL}^\top \beta_{CL} + X_{i,IN}^\top \beta_{IN} - 0.7\,\nu_{c(i)} - 0.7\,U_i + \epsilon_i + \sum_k A_{ik}\epsilon_k,
+\end{split}
+\end{equation}
+with $\mu_0 = \alpha_0 = 1$, direct effect $\delta = 1$, spillover $\alpha = 1$, $\epsilon_i \sim N(0, 0.7^2)$, and the spillover term set to zero for a user without neighbors. As in \citet{liu2024clar}, $X_{j,CL}$ holds the scaled size $n_j/\E(n_j)$ and the density of cluster $j$, with $\beta_{CL} = (1, 0.8)^\top$, and $X_{i,IN}$ holds the indicator of an outer user, the number of cut edges and the number of edges inside the cluster, with $\beta_{IN} = (1, 0.5, 0.5)^\top$.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Variables of the simulated data set.}
+\label{tab:vars}
+\begin{tabularx}{\textwidth}{@{}p{2.9cm}Yp{1.5cm}@{}}
+\toprule
+Variable & Meaning & Recorded \\
+\midrule
+$Z_i$ & Encouragement: 1 for the prompt, 0 for the placebo; assigned by the design & yes \\
+$D_i$ & Uptake: first logged use of the feature, in both arms; moved by the user's encouragement and by the first-round uptake of neighbors & yes \\
+$Y_i$ & Outcome metric, equation~\eqref{eq:outcome} & yes \\
+$A$, $c(i)$ & Graph and cluster label (true or detected) & yes \\
+$X_{i1}, \ldots, X_{i5}$ & User covariates fixed before assignment; $X_{i1}$ to $X_{i3}$ move uptake, none moves the outcome & yes \\
+$X_{j,CL}$, $X_{i,IN}$ & Network covariates: cluster size and density; outer indicator, cut edges, edges inside the cluster & yes \\
+$\nu_j$, $U_i$ & Cluster and user confounders: raise uptake, lower the outcome & no \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Number of observations.} The main analysis uses $m = 800$ clusters, about 13{,}800 users per data set; Appendix~\ref{app:tables} repeats the analysis with $m = 1{,}500$ (about 25{,}900 users). Each of 1{,}000 replications per pair $(r, m)$ draws a new network and population and runs every design, clustering and complier share on that population, so the designs share their random numbers.
+
+%==========================================================================
+\section{Data analysis and results}\label{sec:analysis}
+
+\subsection{Formulated problem: the estimand}\label{sec:estimand}
+
+The estimand is the global Wald ratio
+\begin{equation}\label{eq:estimand}
+\tau = \frac{\sum_{i=1}^n \bigl[Y_i\{D(\one)\} - Y_i\{D(\mathbf{0})\}\bigr]}{\sum_{i=1}^n \{D_i(\one) - D_i(\mathbf{0})\}},
+\end{equation}
+the rollout effect, which answers the business question behind the experiment: should the platform launch the feature to every user? The numerator is the change in the total outcome of the platform between the network in which every user is encouraged and the network in which no user is; the change covers the users who adopt because of the prompt, the users who adopt because their friends do, and the users whose outcomes move only because their neighbors adopt. The denominator is the number of adopters the launch gains through both channels. The ratio is therefore the gain in total outcome per adopter gained, which the platform can weigh against the cost of serving one adopter or multiply by the number of adopters a launch is expected to gain. Under model~\eqref{eq:outcome}, $\tau \approx \delta + \alpha = 2$, half from the direct effect of a user's own uptake and half from the network spillover of the neighbors' uptake.
+
+\subsection{Assumptions and the role of the instrument}\label{sec:iv}
+
+Each assumption is followed by the circumstances in which the assumption holds.
+\begin{enumerate}[label=A\arabic*., ref=A\arabic*, leftmargin=*, itemsep=2pt]
+\item\label{ass:peer} \emph{Peer influence in uptake:} $D_i(z) = D_i(z_i, z_{\cN_i})$, so uptake depends on the user's own encouragement and on the encouragement of the user's neighbors. The assumption holds when the prompt is shown to the user alone and reaches friends only through the user's uptake, within one round; a second round of influence would extend the dependence to the neighbors of neighbors.
+\item\label{ass:mono} \emph{Monotonicity:} $D_i(z)$ is nondecreasing in every entry of $z$, so an extra prompt never removes an adopter. Under \ref{ass:peer} the compliance types of \citet{angrist1996} no longer describe the users, because uptake also responds to the encouragement of neighbors. A defier would be a user who avoids the feature because of a prompt.
+\item\label{ass:exclusion} \emph{Exclusion:} $Y_i = Y_i\{D(z)\}$. Exclusion fails when the prompt itself changes behavior, for example when a notification brings a user back to the product \citep{elbers2023spotify}. The placebo prompt protects exclusion: a placebo with the same place and attention but no promotion gives the control arm the same attention effect.
+\item\label{ass:ntra} \emph{NTRA in uptake:} $Y_i(d) = Y_i(d_i, d_{\cN_i})$, Assumption~2.2 of \citet{liu2024clar} with uptake in place of treatment.
+\item\label{ass:design} \emph{Randomization:} complete randomization of $\lfloor n/2 \rfloor$ users, independent encouragement of each user with probability 1/2 as in \citet{hoshino2024}, or complete randomization of $\lfloor m/2 \rfloor$ clusters, independent of the potential uptakes and outcomes, the covariates and every unmeasured characteristic, including $\nu$ and $U$; the assumption holds by construction.
+\item\label{ass:rep} \emph{Representative informative users:} within each cluster, the informative users have the same mean gains in outcome and in uptake under the global rollout as the other users, the counterpart of the bound on $\Psi_{\mathrm{Diff,Inf}}$ in Assumption~4.3.2 of \citet{liu2024clar}. The assumption holds when the effect of uptake and the response of uptake to the prompt do not depend on network position, as in the simulation; \citet[Section~7]{liu2024clar} note that the condition rests on a homogeneous effect and that outer units may receive different spillovers.
+\end{enumerate}
+
+\paragraph{Why an instrument.} The instrument does two jobs. For noncompliance, the arm contrast of the outcomes measures the effect of the encouragement, diluted by the users whom the encouragement does not move, and division by the arm contrast of uptake rescales the effect to one adopter gained. For unmeasured confounding, \ref{ass:design} gives the two arms the same distribution of $\nu$ and $U$ and \ref{ass:exclusion} lets the encouragement reach the outcome only through uptake, so the confounders cancel from the Wald ratio without being measured, whereas a comparison of adopters with non-adopters needs every confounder to be measured.
+
+\paragraph{Why informative users.} Under NTRA, a unit whose neighbors all share the unit's assignment reveals the unit's outcome under the global treatment or the global control, so \citet[Sections~2 and~3.2]{liu2024clar} estimate the global effect from informative units only. Peer influence adds a second hop: the outcome of user $i$ depends on the uptake of the neighbors (\ref{ass:ntra}), and the uptake of each neighbor depends on the encouragement of the neighbor's own neighbors (\ref{ass:peer}), so the outcome depends on the encouragement of every user within two edges. The two-hop requirement is therefore due to peer influence, and matches the high-order NTRA that \citet[Section~2]{liu2024clar} name as an extension of their assumption: only a two-hop informative user reveals the global outcome. A one-hop informative user removes the spillover across cut edges and leaves only the peer channel through outer neighbors. Under \ref{ass:rep}, the informative users stand for all users. Under randomization of users almost every user has a neighbor in the other arm, so few users are informative.
+
+\subsection{Designs and estimators}\label{sec:estimators}
+
+For a sample $S$ of users, the Wald estimator is $\hat\tau = (\bar Y_1 - \bar Y_0)/(\bar D_1 - \bar D_0)$, where $\bar Y_z$ and $\bar D_z$ are the means over the users in $S$ with $Z_i = z$. Three designs are compared on the same population.
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+\item \emph{Design U, randomization of users.} The encouragement is randomized over $\lfloor n/2 \rfloor$ users, and the Wald estimator uses all users.
+\item \emph{Design H, randomization of users as in \citet{hoshino2024}.} Each user is encouraged independently with probability 1/2, and the overall-effect estimator of their R package \citep{latenetwork}, which we call the local average overall effect (LAOE) estimator, uses all users:
+\[
+\hat\theta_{\mathrm{LAOE}} = \frac{\bar Y^{+}_1 - \bar Y^{+}_0}{\bar D_1 - \bar D_0}, \qquad Y_i^{+} = Y_i + \sum_{k \in \cN_i} Y_k.
+\]
+The LAOE answers a targeting question rather than a launch question: what is one more prompt worth? The target of the LAOE estimator differs from $\tau$ in three ways: (i) the LAOE switches on one user at a time inside the test, whereas $\tau$ switches on every user at once; (ii) the denominator of the LAOE counts only the users moved by their own encouragement, whereas the denominator of $\tau$ also counts the users whom friends bring in; and (iii) the numerator of the LAOE stops at the neighbors of the encouraged user, whereas the numerator of $\tau$ sums over every user. Without peer influence in uptake, and with a spillover linear in the share of adopting neighbors as in model~\eqref{eq:outcome}, the two targets coincide (our derivation). With peer influence, the outcome gains of the friends whom a user brings in enter the numerator of the LAOE while the friends stay out of the denominator, so the LAOE target exceeds $\tau$.
+\item \emph{Design C, randomization of clusters (proposed).} The encouragement is randomized over $\lfloor m/2 \rfloor$ clusters, either the true clusters or the communities that the Louvain algorithm \citep{blondel2008} detects on the full graph at resolution 1, and user $i$ receives $Z_i = Z_{c(i)}$. The Wald estimator uses the informative users $\cI = \{i : Z_{c(k)} = Z_{c(i)} \text{ for every } k \in \cN_i\}$, the two-hop informative users $\cI_2 = \{i \in \cI : \cN_i \subseteq \cI\}$, or all users as the reference. An estimate over $\cI$ or $\cI_2$ requires at least 20 clusters with a user of the subsample in each arm.
+\item \emph{Standard errors and measures.} The standard error of the Wald estimator is
+\[
+\widehat{\mathrm{se}}(\hat\tau) = \frac{1}{|\bar D_1 - \bar D_0|}\Bigl[\sum_{g}\Bigl\{\sum_{i \in S \cap g} a_i\bigl(\hat u_i - \bar u_{Z_i}\bigr)\Bigr\}^2\Bigr]^{1/2},
+\]
+with $a_i = Z_i/n^S_1 - (1 - Z_i)/n^S_0$, $n^S_z$ the number of users in $S$ with $Z_i = z$, $\hat u_i = Y_i - \hat\tau D_i$, and $\bar u_z$ the mean of $\hat u_i$ over the users in $S$ with $Z_i = z$. The groups $g$ are the clusters of the randomization under design C and the Louvain communities under design U, and the interval is $\hat\tau \pm t_{G-1, 0.975}\,\widehat{\mathrm{se}}(\hat\tau)$, with $G$ the number of groups. The LAOE estimator uses the network variance of the package \citep{latenetwork}. The measures are the median bias, because ratio estimators have heavy tails, the root mean squared error (RMSE), and the coverage of the nominal 95\% interval.
+\end{itemize}
+
+\subsection{Results with the true clusters}\label{sec:results}
+
+Table~\ref{tab:main} reports the three designs at $m = 800$; we first discuss the randomization of users and panel A, the true clusters.
+
+\begin{table}[tp]
+\centering
+\footnotesize
+\caption{Median bias (Bias), RMSE and coverage (Cov., \%) of the nominal 95\% interval for $\tau = 2.00$, the ratio~\eqref{eq:estimand} computed on 200{,}000 simulated clusters for each $r$, at $m = 800$ true clusters (about 13{,}800 users) with one round of peer influence in uptake ($\lambda = 2$), 1{,}000 replications per cell (simulated). The columns cross the cut edges $r$, with the share of edges that cross true clusters; $c^\ast$ is the complier share. Standard errors are clustered on the Louvain communities for the Wald estimator under randomization of users, use the network variance of \citet{latenetwork} for the LAOE estimator, and are clustered on the randomized clusters under randomization of clusters. Panel B randomizes the Louvain communities (medians of 223 and 159). Under randomization of clusters, the Monte Carlo standard error of a median bias is 0.03 to 0.06, 0.02 to 0.03 and 0.01 to 0.03 at $c^\ast = 0.15$, 0.35 and 0.60 (bootstrap over replications), and of a coverage near 95\% about 0.7 percentage points.}
+\label{tab:main}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+ & & \multicolumn{3}{c}{$r = 0.2$ (6\% cut)} & \multicolumn{3}{c}{$r = 0.53$ (15\% cut)} \\
+\cmidrule(lr){3-5} \cmidrule(l){6-8}
+$c^\ast$ & Estimator & Bias & RMSE & Cov. & Bias & RMSE & Cov. \\
+\midrule
+\tabinput tab_sim5_lam2_m800.tex
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+\item \emph{Randomization of users misses the spillover (Q1).} The Wald estimator under design U has median bias $-0.89$ to $-0.91$, with coverage of 0\% to 27\%. 
+\item \emph{The LAOE estimator targets a larger quantity and is less precise (Q1).} The LAOE estimator has median bias $+0.81$ to $+1.08$ against $\tau$, about half of $\tau$: the gap between the LAOE target and $\tau$ under peer influence. Apart from the gap, the standard deviation of the LAOE estimator is 1.9 to 2.1 times the standard deviation of the informative-user Wald estimator. The standard error matches the spread of the estimates (ratio 0.99 to 1.03), so the coverage stays at 88\% to 94\%, but $\tau = 0$ is rejected in only 11\% to 53\% of the replications, against 62\% to 95\% for the informative-user Wald estimator.
+\item \emph{Randomization of clusters over all users misses the spillover carried by cut edges.} The all-users Wald estimator, the analysis of \citet{kala2026airbnb} without covariates, has median bias $-0.06$ at 6\% cut edges and $-0.09$ to $-0.12$ at 15\%, with coverage of 94\% to 96\%. Within the same replications, the median bias of the all-users estimator lies 0.03 to 0.04 below the median bias of the informative-user estimator at 6\% cut edges and about 0.09 below at 15\%, with Monte Carlo standard errors of 0.007 to 0.021. About half of the neighbors in other clusters receive the other encouragement, so the contrast between the arms loses the spillover those neighbors carry, as for the difference-in-means estimator over all units in \citet[Section~5.2]{liu2024clar}. The bias stays while the noise shrinks with $m$ (Appendix~\ref{app:tables}).
+\item \emph{Informative users remove the cut-edge bias, and peer influence adds little (Q2).} The informative-user Wald estimator has median bias $-0.03$ to $-0.01$ and coverage of 94\% to 95\%, with 82\% and 59\% of the users informative at 6\% and 15\% cut edges, and a standard error 0.90 to 0.94 times the spread of the estimates. The one-hop analysis does not adjust for peer influence across cut edges; in the simulation the resulting bias is at most 0.03 at $m = 800$ and 0.06 at $m = 1{,}500$.
+\item \emph{Two-hop informative users cost more than they return (Q2).} At 6\% and 15\% cut edges, 27\% and 4\% of the users are two-hop informative. The two-hop estimator has median bias $-0.06$ to $0.01$, indistinguishable from the bias of the one-hop estimator given Monte Carlo standard errors of 0.02 to 0.06, and an RMSE 1.04 to 1.14 times as large at 6\% cut edges and 1.9 to 2.4 times as large at 15\%. With more edges cut, we expect too few two-hop informative users to remain for an estimate.
+\end{itemize}
+
+\subsection{Results with estimated clusters}\label{sec:results-louvain}
+
+When the true clusters are unknown, design C randomizes the communities that Louvain detects (panel B of Table~\ref{tab:main}): from 800 true clusters, a median of 223 and 159 communities at 6\% and 15\% cut edges, with 86\% and 63\% of the users informative and 37\% and 6\% two-hop informative. The results follow the pattern of the true clusters (Q3), here and at $m = 1{,}500$ (Appendix~\ref{app:tables}).
+
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+\item \emph{The biases match those on the true clusters.} The all-users estimator has median bias $-0.07$ to $-0.05$ at 6\% cut edges and $-0.09$ to $-0.06$ at 15\%, while the informative-user Wald estimator stays between $-0.02$ and $0.04$, within about one Monte Carlo standard error of zero, with coverage of 94\% to 95\% and a standard error 0.88 to 1.01 times the spread of the estimates.
+\item \emph{Detected communities cost no precision in typical replications.} The RMSE of the informative-user Wald estimator is 0.99 to 1.09 times the RMSE on the true clusters at 6\% cut edges and 0.73 to 0.76 times at 15\%, while the median absolute error is 0.89 to 0.90 and 0.99 to 1.02 times. The lower RMSE at 15\% comes from the 1\% of replications with the most users, whose networks hold the largest true clusters: the size term of $X_{j,CL}$ raises the outcome of every member of such a cluster together, and at $c^\ast = 0.35$ those replications carry 48\% of the squared error on the true clusters but 22\% on Louvain communities. The gain rests on accurate detection: in these networks Louvain mostly merges whole clusters, so the communities cut fewer edges than the true clusters (4.6\% against 6.3\% and 12.8\% against 14.9\%) and keep more users informative, whereas in networks with more friendships across clusters the communities split clusters, the coverage falls to 47\% to 74\%, and the estimator is biased when part of the spillover runs through the cluster (Appendix~\ref{app:stress}).
+\item \emph{Two-hop users help on communities only in the tails.} At 6\% cut edges the two-hop estimator has 0.81 to 0.82 times the RMSE of the one-hop estimator but 1.07 to 1.10 times the median absolute error; at 15\% the coverage of the two-hop estimator falls to 89\% to 91\%, with a standard error 0.80 to 0.84 times the spread of the estimates.
+\end{itemize}
+
+%==========================================================================
+\section{Conclusion}\label{sec:conclusion}
+
+In a network A/B test with two-sided noncompliance, unmeasured confounding and peer influence in uptake, an encouragement randomized over users removes the confounding but misses the global estimand under both analyses: the Wald estimator loses the spillover, and the LAOE estimator targets a marginal quantity that credits the outcome gains of the friends a user brings in to the user's own prompt. An encouragement randomized over clusters and analyzed over informative users by the Wald estimator recovers the estimand when the informative users are representative (\ref{ass:rep}), with median bias within 0.03 and coverage of 94\% to 95\% on the true clusters, and within 0.04 and 94\% to 95\% on detected communities.
+
+\paragraph{Recommendations.} (1) \emph{Design:} randomize the encouragement over clusters fixed before assignment, recorded or detected, with a placebo prompt in control clusters. (2) \emph{Data collection:} log uptake in both arms as a recorded event, such as first use, and record the graph and covariates before assignment. (3) \emph{Analysis:} report the informative-user Wald estimator; add two-hop informative users only when few edges cross clusters; report coverage next to RMSE. (4) \emph{Planning:} plan the number of clusters, not the number of users, before the test (Appendix~\ref{app:samplesize}), with the share of adopters gained from a pilot that randomizes clusters.
+
+\paragraph{Limitations and future directions.}
+\begin{enumerate}[label=(\roman*), leftmargin=*, itemsep=2pt]
+\item \emph{Theory.} The explanations of the biases are intuitive, with no proof of consistency or asymptotic normality. 
+\item \emph{Sample size.} The number of clusters is planned from an approximation rather than a formal power analysis: a test at level 5\% with power 80\% detects an effect per adopter $\tau_1$ with about $K \approx 31\sigma_u^2/(c^2\tau_1^2)$ clusters, where $c$ is the share of adopters gained per user and $\sigma_u^2$ the size-weighted between-cluster variance of $Y_i - \tau D_i$ over the informative users, which a pre-period A/A analysis on the graph estimates (Appendix~\ref{app:samplesize}).
+\item \emph{Representative informative users.} The simulation is built to satisfy \ref{ass:rep}: $\delta$ and $\alpha$ are constant, and the uptake index ignores network position. In our earlier simulation without peer influence in which compliance rose with the number of cut edges, the informative-user Wald estimator had median bias $+0.23$ and $+0.47$ at 25\% and 40\% cut edges with 15\% compliers; weighting each informative user by the inverse probability of being informative removed the bias, at a cost in precision that grew with the cut share.
+\item \emph{Peer influence.} The simulation uses one round of influence with one strength. The one-hop informative-user estimator keeps a small bias, $-0.06$ to $-0.01$ at $m = 1{,}500$ (Monte Carlo standard error 0.01 to 0.03), that does not shrink with $m$; stronger or repeated influence would enlarge the bias and call for larger neighborhoods with fewer informative users.
+\item \emph{Precision and comparison.} The Wald estimator ignores the covariates, and two-stage least squares with cluster summaries divided the RMSE by 2.5 to 4.5 in our earlier simulation without peer influence. The comparison with \citet{hoshino2024} uses one estimator of their package; a ratio that divides by the overall effect on uptake might close part of the gap and is not tested.
+\item \emph{Instrument validity.} A weak instrument biases the instrumental variable estimate toward the confounded comparison \citep{bound1995} and needs a first-stage $F$ far above 10 \citep{lee2022tf}, while the Anderson--Rubin set stays valid \citep{andrews2019weak}. A direct effect of the prompt on the outcome violates exclusion and is divided by the share of adopters gained, so a small effect becomes a large bias when few users adopt; a negative control outcome, which the feature cannot move but a prompt can, would detect such an effect.
+\end{enumerate}
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\clearpage
+\appendix
+\section{Table at 1{,}500 clusters}\label{app:tables}
+
+Table~\ref{tab:main1500} repeats Table~\ref{tab:main} at $m = 1{,}500$ (about 25{,}900 users), with medians of 348 and 227 Louvain communities at 6\% and 15\% cut edges. The pattern of the main text holds.
+\begin{table}[!ht]
+\centering
+\footnotesize
+\caption{As Table~\ref{tab:main}, at $m = 1{,}500$ true clusters (simulated). Under randomization of clusters, the Monte Carlo standard error of a median bias is 0.03 to 0.05, 0.01 to 0.03 and 0.01 to 0.02 at $c^\ast = 0.15$, 0.35 and 0.60.}
+\label{tab:main1500}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+ & & \multicolumn{3}{c}{$r = 0.2$ (6\% cut)} & \multicolumn{3}{c}{$r = 0.53$ (15\% cut)} \\
+\cmidrule(lr){3-5} \cmidrule(l){6-8}
+$c^\ast$ & Estimator & Bias & RMSE & Cov. & Bias & RMSE & Cov. \\
+\midrule
+\tabinput tab_sim5_lam2_m1500.tex
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Planning the number of clusters}\label{app:samplesize}
+
+The Wald estimator satisfies $\hat\tau - \tau \approx (\bar u_1 - \bar u_0)/c$, with $u_i = Y_i - \tau D_i$ and $c$ the limit of $\bar D_1 - \bar D_0$, the adopters gained per user (our approximation). Let $K$ clusters be randomized with half encouraged, and let $N_g$ be the number of informative users in cluster $g$, $\bar N$ the mean of $N_g$, and $\bar u_g$ the mean of $u_i$ over the informative users of cluster $g$. Then
+\[
+\mathrm{se}(\hat\tau) \approx \frac{2\sigma_u}{c\sqrt{K}}, \qquad \sigma_u^2 = \frac{1}{K}\sum_{g=1}^{K} \Bigl(\frac{N_g}{\bar N}\Bigr)^2 (\bar u_g - \bar u)^2,
+\]
+so a test at level 5\% with power 80\% detects an effect per adopter $\tau_1$ with about
+\[
+K \approx \frac{\{2\,(z_{0.975} + z_{0.80})\}^2\,\sigma_u^2}{c^2\tau_1^2} \approx \frac{31\,\sigma_u^2}{c^2\tau_1^2}
+\]
+clusters. Under $\tau = 0$ the residual $u_i$ is the outcome, so an A/A analysis of pre-period data under placebo assignments of clusters on the observed graph estimates $\sigma_u^2$ over the users who would be informative \citep{kohavi2020}; whether a user is informative depends only on the graph, the clusters and the assignment. The adopter gain $c$ comes from a pilot that randomizes clusters, and covariate adjustment would lower $\sigma_u$.
+
+On the stored replications, the median standard error of the informative-user Wald estimator times $c\sqrt{K}/2$ is 2.71 to 2.82 on the true clusters at $m = 800$, for every complier share and both shares of cut edges, as the approximation predicts, and 3.00 to 3.09 at $m = 1{,}500$, because a larger network more often holds a very large cluster (Section~\ref{sec:results-louvain}). Power computed from the median standard error is 69\% to 87\% at $c^\ast = 0.15$ and nearly 100\% at $c^\ast \ge 0.35$, against simulated rejection rates of 62\% to 75\% and 91\% to 96\%. The approximation describes the network at hand; the simulation averages over networks whose largest clusters differ, and the spread of the standard error across those networks lowers the rejection rate.
+
+\section{Stress test of detected communities}\label{app:stress}
+
+The networks of Section~\ref{sec:dgp} make the clusters easy to detect: Louvain places 99\% of the users in the community that holds most of their cluster and mostly merges whole clusters, so the communities cut fewer edges than the true clusters and keep more users informative. To find where detection stops helping, we vary how hard the clusters are to detect, in the spirit of the community detection benchmark of \citet{lancichinetti2008}, and let part of the spillover run through the cluster itself, which the graph does not show.
+
+\paragraph{Design.} Cluster sizes follow Section~\ref{sec:dgp} with $m = 800$. Each user draws a degree $k_i$ with $\pr(k_i = k) \propto k^{-2.5}$ for $3 \le k \le 50$. Users $i$ and $l$ of cluster $j$ are linked with probability $\min\{1, (1 - \mu) k_i k_l / \sum_{u \in \cC_j} k_u\}$, and $\mu \sum_i k_i / 2$ candidate pairs, with each user drawn with probability proportional to $k_i$, are kept as cut edges when the two users belong to different clusters. The mixing parameter $\mu \in \{0.1, 0.3, 0.5\}$ is the expected share of the edges of a user that leave the cluster. The outcome replaces the spillover term of model~\eqref{eq:outcome} by
+\[
+\alpha_f \frac{1}{|\cN_i|}\sum_{k \in \cN_i} d_k + \alpha_c \frac{1}{n_{c(i)} - 1}\sum_{k \in \cC_{c(i)},\, k \ne i} d_k, \qquad \alpha_f + \alpha_c = 1, \quad \alpha_c \in \{0, 0.5, 1\},
+\]
+where the second term is a spillover among the members of a cluster who need not be friends, such as the colleagues on one enterprise tenant. The covariates, the uptake with $\lambda = 2$ and the other terms of the outcome follow Section~\ref{sec:dgp}, with $c^\ast = 0.35$. The other terms do not depend on uptake, so the estimand~\eqref{eq:estimand} of each population is
+\[
+\tau = \delta + \frac{\alpha_f \sum_i |\cN_i|^{-1} \sum_{k \in \cN_i} \Delta_k + \alpha_c \sum_i (n_{c(i)} - 1)^{-1} \sum_{k \in \cC_{c(i)},\, k \ne i} \Delta_k}{\sum_i \Delta_i}, \qquad \Delta_i = D_i(\one) - D_i(\mathbf{0}),
+\]
+which lies between 2.00 and 2.01 in every cell. Each of 1{,}000 replications per value of $\mu$ draws a population, randomizes both the true clusters and the Louvain communities, and evaluates the three values of $\alpha_c$ on the same assignment and uptake.
+
+\paragraph{Detection.} As $\mu$ rises from 0.1 to 0.3 and 0.5, the share of users outside the community that holds most of their cluster rises from 3\% to 11\% and 31\%. The communities still cut fewer edges than the true clusters (9\% against 12\%, 29\% against 34\% and 45\% against 53\%) and keep more users informative (81\% against 76\%, 55\% against 49\% and 41\% against 32\%), but the communities now split clusters: 27\%, 58\% and 87\% of the informative users on the communities have a member of their own cluster in the other arm.
+
+\paragraph{Results.} Table~\ref{tab:stress} reports the three Wald estimators on both partitions.
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+\item \emph{With accurate detection, the result of Section~\ref{sec:results-louvain} holds.} At $\mu = 0.1$, the informative-user Wald estimator on the communities has RMSE 0.91 against 1.00 on the true clusters, median bias $-0.08$ to $-0.03$ and coverage of 91\%.
+\item \emph{With poorer detection, the RMSE hides an interval that is too short.} Without spillover through the cluster ($\alpha_c = 0$), the informative-user estimator on the communities keeps the bias of the true clusters ($-0.08$ against $-0.11$ at $\mu = 0.3$, $-0.16$ against $-0.17$ at $\mu = 0.5$) and a lower RMSE, but the coverage falls to 74\% and 57\%, because the standard error is 0.74 and 0.56 times the spread of the estimates, against 0.88 to 0.90 on the true clusters. In a probe at $\mu = 0.5$ with six populations and 100 assignments each, the shortfall arises across assignments within a population: the standard error is 0.49 times the spread over assignments on the communities and 0.86 on the true clusters, and 1.05 on the communities when the sample is fixed to the users whose neighbors all belong to their own community. The informative set changes with the arms of the neighboring communities, since an outer user enters the sample only when every neighboring community shares the arm of the user, whereas the clustered standard error treats each community as depending on its own arm alone.
+\item \emph{When the spillover runs through the cluster, split clusters add bias.} At $\alpha_c = 1$, the informative-user estimator on the communities has median bias $-0.22$ and $-0.54$ at $\mu = 0.3$ and $0.5$, with coverage of 71\% and 47\%, because informative users on the communities lose the spillover from members of their cluster in the other arm. On the true clusters, every member of a cluster shares the arm, so the estimator does not depend on $\alpha_c$, and the all-users estimator has median bias between $-0.02$ and $0.00$ at $\alpha_c = 1$. Only at $\mu = 0.5$ and $\alpha_c = 1$ does the RMSE on the communities (1.00) exceed the RMSE on the true clusters (0.93).
+\item \emph{The true clusters also lose accuracy as $\mu$ rises.} The median bias of the informative-user estimator on the true clusters is $-0.04$, $-0.11$ to $-0.10$ and $-0.17$ to $-0.15$ at $\mu = 0.1$, 0.3 and 0.5, with coverage of 94\%, 90\% to 91\% and 87\%, as peer influence across the growing share of cut edges enters the one-hop analysis (Section~\ref{sec:results}); the two-hop analysis offers no remedy, since at $\mu \ge 0.3$ at most 6\% of the users are two-hop informative on the true clusters.
+\end{itemize}
+A comparison of RMSE alone would miss both failures of detection, which supports reporting coverage next to RMSE.
+
+\begin{table}[!ht]
+\centering
+\footnotesize
+\caption{Stress test of detected communities: median bias (Bias), RMSE and coverage (Cov., \%) of the nominal 95\% interval for $\tau$ (2.00 to 2.01), at $m = 800$ clusters, $c^\ast = 0.35$ and $\lambda = 2$, 1{,}000 replications per $\mu$ (simulated). $\mu$ is the expected share of the edges of a user that leave the cluster, and $\alpha_c$ the share of the spillover that runs through the cluster. Louvain detects 346 to 367 communities on average. Standard errors are clustered on the randomized units.}
+\label{tab:stress}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llrrrrrrrrr@{}}
+\toprule
+ & & \multicolumn{3}{c}{$\alpha_c = 0$} & \multicolumn{3}{c}{$\alpha_c = 0.5$} & \multicolumn{3}{c}{$\alpha_c = 1$} \\
+\cmidrule(lr){3-5} \cmidrule(lr){6-8} \cmidrule(l){9-11}
+$\mu$ & Partition and sample & Bias & RMSE & Cov. & Bias & RMSE & Cov. & Bias & RMSE & Cov. \\
+\midrule
+\tabinput tab_sim7.tex
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\end{document}

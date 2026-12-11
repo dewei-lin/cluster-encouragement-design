@@ -1,0 +1,29 @@
+# Earlier studies, drafts and reference papers (other authors' PDFs): kept locally, not published
+archive/
+
+# Side studies not used in the report
+sim6_liu.R
+sim6_out/
+sim6_summary.csv
+sim5_out_lam2_seed2/
+sim5_summary_lam2_seed2.csv
+tab_sim5_lam2_seed2_*.tex
+
+# Compiled report: the local copy predates the edits of 2026-12-03; add the final PDF on purpose
+report.pdf
+
+# LaTeX build files
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.toc
+
+# R session files
+.Rhistory
+.RData
+.Rproj.user/
