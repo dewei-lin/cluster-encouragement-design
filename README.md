@@ -1,4 +1,4 @@
-# A Cluster-Based Encouragement Design for Network A/B Testing with Noncompliance
+# A Cluster-Based Encouragement Design for Network A/B Testing with Noncompliance and Peer Influence
 
 Code and simulation output for the final report of STAT 6250 (December 2026), Dewei Lin.
 
